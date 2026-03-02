@@ -1,0 +1,1471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>A/B Testing Dashboard | Experimentation Lab</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --bg2: #1a1d27;
+      --bg3: #22263a;
+      --accent: #7c6af7;
+      --accent2: #f7926a;
+      --green: #4ade80;
+      --red: #f87171;
+      --yellow: #fbbf24;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --border: #2d3553;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      position: fixed;
+      left: 0; top: 0; bottom: 0;
+      width: 240px;
+      background: var(--bg2);
+      border-right: 1px solid var(--border);
+      padding: 24px 0;
+      z-index: 100;
+      overflow-y: auto;
+    }
+    .sidebar-logo {
+      padding: 0 20px 20px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+    .sidebar-logo h2 {
+      font-size: 16px; font-weight: 700;
+      color: var(--accent);
+      letter-spacing: 0.5px;
+    }
+    .sidebar-logo p { font-size: 11px; color: var(--muted); margin-top: 3px; }
+    .nav-item {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 20px;
+      cursor: pointer;
+      border-radius: 0;
+      transition: all 0.15s;
+      font-size: 14px;
+      color: var(--muted);
+      border-left: 3px solid transparent;
+    }
+    .nav-item:hover { background: var(--bg3); color: var(--text); }
+    .nav-item.active { background: var(--bg3); color: var(--accent); border-left-color: var(--accent); }
+    .nav-section { padding: 16px 20px 6px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+
+    /* Main content */
+    .main { margin-left: 240px; padding: 28px 36px; min-height: 100vh; }
+
+    /* Header */
+    .page-header { margin-bottom: 28px; }
+    .page-header h1 { font-size: 26px; font-weight: 700; }
+    .page-header p { color: var(--muted); font-size: 14px; margin-top: 6px; }
+
+    /* Cards */
+    .card {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+    .card h3 { font-size: 16px; font-weight: 600; margin-bottom: 16px; color: var(--text); }
+    .card .subtitle { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+    /* KPI Grid */
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+    .kpi-card {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+    .kpi-value { font-size: 28px; font-weight: 700; margin: 8px 0 4px; }
+    .kpi-delta { font-size: 13px; }
+    .kpi-delta.pos { color: var(--green); }
+    .kpi-delta.neg { color: var(--red); }
+    .kpi-delta.neutral { color: var(--muted); }
+
+    /* Badge */
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 100px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .badge.green { background: rgba(74,222,128,0.15); color: var(--green); }
+    .badge.red { background: rgba(248,113,113,0.15); color: var(--red); }
+    .badge.yellow { background: rgba(251,191,36,0.15); color: var(--yellow); }
+    .badge.purple { background: rgba(124,106,247,0.15); color: var(--accent); }
+
+    /* Two-column layout */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+
+    /* Controls */
+    .control-group { margin-bottom: 18px; }
+    .control-group label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+    .control-group input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .control-group .value-display {
+      display: inline-block;
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      padding: 4px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent);
+      float: right;
+    }
+    input[type="number"], select {
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 12px;
+      color: var(--text);
+      font-size: 14px;
+      width: 100%;
+    }
+    input[type="number"]:focus, select:focus { outline: none; border-color: var(--accent); }
+
+    /* Button */
+    .btn {
+      padding: 10px 20px;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 600;
+      transition: all 0.15s;
+    }
+    .btn-primary { background: var(--accent); color: white; }
+    .btn-primary:hover { opacity: 0.85; transform: translateY(-1px); }
+    .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
+    .btn-outline:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* Result box */
+    .result-box {
+      background: var(--bg3);
+      border-radius: 10px;
+      padding: 18px;
+      margin-top: 16px;
+    }
+    .result-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 14px;
+    }
+    .result-row:last-child { border-bottom: none; }
+    .result-row .label { color: var(--muted); }
+    .result-row .value { font-weight: 600; }
+
+    /* Alert */
+    .alert {
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-size: 14px;
+      margin-top: 12px;
+    }
+    .alert.success { background: rgba(74,222,128,0.1); border: 1px solid rgba(74,222,128,0.3); color: var(--green); }
+    .alert.warning { background: rgba(251,191,36,0.1); border: 1px solid rgba(251,191,36,0.3); color: var(--yellow); }
+    .alert.info { background: rgba(124,106,247,0.1); border: 1px solid rgba(124,106,247,0.3); color: var(--accent); }
+
+    /* Table */
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { padding: 10px 14px; text-align: left; color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; border-bottom: 1px solid var(--border); }
+    td { padding: 10px 14px; border-bottom: 1px solid rgba(45,53,83,0.5); }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255,255,255,0.02); }
+
+    /* Chart container */
+    .chart-container { position: relative; }
+
+    /* Probability bar */
+    .prob-bar-container { margin: 16px 0; }
+    .prob-bar-label { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .prob-bar-outer { height: 28px; background: var(--bg3); border-radius: 14px; overflow: hidden; position: relative; border: 1px solid var(--border); }
+    .prob-bar-fill { height: 100%; border-radius: 14px; transition: width 0.6s ease; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; }
+    .prob-bar-fill.treat { background: linear-gradient(90deg, var(--accent), #a78bfa); }
+    .prob-bar-fill.ctrl { background: linear-gradient(90deg, var(--accent2), #fbbf24); }
+
+    /* Page sections */
+    .page { display: none; }
+    .page.active { display: block; }
+
+    /* Progress indicator */
+    .progress-container { margin-top: 12px; }
+    .progress-label { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .progress-bar { height: 6px; background: var(--bg3); border-radius: 3px; }
+    .progress-fill { height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--accent), var(--green)); transition: width 0.5s; }
+
+    /* Separator */
+    .sep { border: none; border-top: 1px solid var(--border); margin: 20px 0; }
+
+    /* Tooltip info */
+    .info { font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.5; }
+
+    /* Bandit animation */
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+    .pulsing { animation: pulse 1.5s ease-in-out infinite; }
+
+    /* Stat pill */
+    .stat-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 12px;
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: 100px;
+      font-size: 12px;
+    }
+    .stat-pill .dot { width: 8px; height: 8px; border-radius: 50%; }
+
+    /* Citation */
+    .citation { font-size: 11px; color: var(--muted); margin-top: 8px; font-style: italic; }
+  </style>
+</head>
+<body>
+
+<!-- Sidebar Navigation -->
+<nav class="sidebar">
+  <div class="sidebar-logo">
+    <h2>⚗ ExperimentLab</h2>
+    <p>A/B Testing Dashboard</p>
+  </div>
+
+  <div class="nav-section">Tools</div>
+  <div class="nav-item active" onclick="showPage('calculator')">
+    <span>🧮</span> Sample Size Calc
+  </div>
+  <div class="nav-item" onclick="showPage('ztest')">
+    <span>📊</span> Z-Test Analyzer
+  </div>
+  <div class="nav-item" onclick="showPage('bayesian')">
+    <span>🎲</span> Bayesian Test
+  </div>
+  <div class="nav-item" onclick="showPage('bandit')">
+    <span>🎰</span> Bandit Simulator
+  </div>
+  <div class="nav-item" onclick="showPage('cuped')">
+    <span>⚡</span> CUPED Calculator
+  </div>
+
+  <div class="nav-section">Case Studies</div>
+  <div class="nav-item" onclick="showPage('cases')">
+    <span>🏢</span> Tech Company Cases
+  </div>
+
+  <div class="nav-section">Reference</div>
+  <div class="nav-item" onclick="showPage('glossary')">
+    <span>📖</span> Glossary
+  </div>
+</nav>
+
+<main class="main">
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <!-- PAGE: SAMPLE SIZE CALCULATOR -->
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <div class="page active" id="page-calculator">
+    <div class="page-header">
+      <h1>Sample Size Calculator</h1>
+      <p>Determine how many users you need before launching your experiment.</p>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h3>⚙️ Experiment Parameters</h3>
+
+        <div class="control-group">
+          <label>Baseline Conversion Rate (%)</label>
+          <span class="value-display" id="base-rate-val">5.0%</span>
+          <input type="range" min="0.5" max="50" step="0.5" value="5"
+            oninput="document.getElementById('base-rate-val').textContent=this.value+'%'; updateCalc()">
+        </div>
+
+        <div class="control-group">
+          <label>Minimum Detectable Effect (MDE, % relative)</label>
+          <span class="value-display" id="mde-val">10%</span>
+          <input type="range" min="1" max="50" step="1" value="10"
+            oninput="document.getElementById('mde-val').textContent=this.value+'%'; updateCalc()">
+        </div>
+
+        <div class="control-group">
+          <label>Significance Level α</label>
+          <span class="value-display" id="alpha-val">0.05</span>
+          <input type="range" min="0.01" max="0.20" step="0.01" value="0.05"
+            oninput="document.getElementById('alpha-val').textContent=(+this.value).toFixed(2); updateCalc()">
+        </div>
+
+        <div class="control-group">
+          <label>Statistical Power (1 - β)</label>
+          <span class="value-display" id="power-val">80%</span>
+          <input type="range" min="50" max="99" step="1" value="80"
+            oninput="document.getElementById('power-val').textContent=this.value+'%'; updateCalc()">
+        </div>
+
+        <div class="control-group">
+          <label>Daily Users (for timeline estimate)</label>
+          <input type="number" id="daily-users" value="1000" min="1" oninput="updateCalc()">
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>📋 Results</h3>
+        <div class="result-box" id="calc-result">
+          <div class="result-row">
+            <span class="label">Users per group</span>
+            <span class="value" id="r-n-per-group">—</span>
+          </div>
+          <div class="result-row">
+            <span class="label">Total users needed</span>
+            <span class="value" id="r-n-total">—</span>
+          </div>
+          <div class="result-row">
+            <span class="label">Estimated experiment duration</span>
+            <span class="value" id="r-duration">—</span>
+          </div>
+          <div class="result-row">
+            <span class="label">Control conversion rate</span>
+            <span class="value" id="r-p-control">—</span>
+          </div>
+          <div class="result-row">
+            <span class="label">Treatment conversion rate (target)</span>
+            <span class="value" id="r-p-treatment">—</span>
+          </div>
+          <div class="result-row">
+            <span class="label">MDE (absolute)</span>
+            <span class="value" id="r-mde-abs">—</span>
+          </div>
+          <div class="result-row">
+            <span class="label">Effect size (Cohen's h)</span>
+            <span class="value" id="r-effect-size">—</span>
+          </div>
+        </div>
+        <div id="calc-alert"></div>
+        <p class="citation">Formula: Fleiss et al. (2003), Statistical Methods for Rates and Proportions.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>📈 Power Curve — How sample size trades off with MDE</h3>
+      <div class="chart-container" style="height:300px;">
+        <canvas id="powerCurveChart"></canvas>
+      </div>
+      <p class="citation">Interpretation: Each curve shows the statistical power achieved at a given sample size and MDE. Aim for ≥80% power.</p>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <!-- PAGE: Z-TEST ANALYZER -->
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <div class="page" id="page-ztest">
+    <div class="page-header">
+      <h1>Z-Test Analyzer</h1>
+      <p>Enter your experiment results to test for statistical significance.</p>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h3>📥 Input Observed Data</h3>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:16px;">
+          <div>
+            <div class="control-group">
+              <label>Control — Total users</label>
+              <input type="number" id="z-n-ctrl" value="5000" oninput="updateZTest()">
+            </div>
+            <div class="control-group">
+              <label>Control — Conversions</label>
+              <input type="number" id="z-x-ctrl" value="245" oninput="updateZTest()">
+            </div>
+          </div>
+          <div>
+            <div class="control-group">
+              <label>Treatment — Total users</label>
+              <input type="number" id="z-n-treat" value="5000" oninput="updateZTest()">
+            </div>
+            <div class="control-group">
+              <label>Treatment — Conversions</label>
+              <input type="number" id="z-x-treat" value="283" oninput="updateZTest()">
+            </div>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label>Significance Level α</label>
+          <select id="z-alpha" onchange="updateZTest()">
+            <option value="0.01">0.01 (1%)</option>
+            <option value="0.05" selected>0.05 (5%)</option>
+            <option value="0.10">0.10 (10%)</option>
+          </select>
+        </div>
+
+        <!-- Quick load examples -->
+        <p style="font-size:12px; color:var(--muted); margin-bottom:8px;">Quick load examples:</p>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn btn-outline" style="font-size:12px; padding:6px 12px;" onclick="loadExample('ecommerce')">🛒 E-commerce</button>
+          <button class="btn btn-outline" style="font-size:12px; padding:6px 12px;" onclick="loadExample('saas')">💼 SaaS</button>
+          <button class="btn btn-outline" style="font-size:12px; padding:6px 12px;" onclick="loadExample('noeffect')">🎲 No Effect</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>📊 Test Results</h3>
+        <div id="ztest-kpis" class="kpi-grid" style="grid-template-columns: 1fr 1fr; margin-bottom:0;"></div>
+        <div class="result-box" id="ztest-result"></div>
+        <div id="ztest-alert" style="margin-top:12px;"></div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h3>📉 Conversion Rates with 95% Confidence Intervals</h3>
+        <div class="chart-container" style="height:280px;">
+          <canvas id="ztestBarChart"></canvas>
+        </div>
+      </div>
+      <div class="card">
+        <h3>📐 Distribution of Test Statistic</h3>
+        <div class="chart-container" style="height:280px;">
+          <canvas id="ztestDistChart"></canvas>
+        </div>
+        <p class="info">The shaded region shows the rejection zone (p-value area under the null distribution).</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <!-- PAGE: BAYESIAN TEST -->
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <div class="page" id="page-bayesian">
+    <div class="page-header">
+      <h1>Bayesian A/B Test</h1>
+      <p>Beta-Binomial model — answers "How likely is treatment better than control?"</p>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h3>📥 Observed Data</h3>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+          <div>
+            <div class="control-group"><label>Control Users</label><input type="number" id="b-n-ctrl" value="4000" oninput="updateBayes()"></div>
+            <div class="control-group"><label>Control Conversions</label><input type="number" id="b-x-ctrl" value="448" oninput="updateBayes()"></div>
+          </div>
+          <div>
+            <div class="control-group"><label>Treatment Users</label><input type="number" id="b-n-treat" value="4000" oninput="updateBayes()"></div>
+            <div class="control-group"><label>Treatment Conversions</label><input type="number" id="b-x-treat" value="509" oninput="updateBayes()"></div>
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:8px;">
+          <div class="control-group"><label>Prior α (pseudo-successes)</label><input type="number" id="b-prior-a" value="1" step="0.5" min="0.1" oninput="updateBayes()"></div>
+          <div class="control-group"><label>Prior β (pseudo-failures)</label><input type="number" id="b-prior-b" value="1" step="0.5" min="0.1" oninput="updateBayes()"></div>
+        </div>
+        <p class="info">Beta(1,1) = flat/uninformative prior. Use higher values to encode historical knowledge.</p>
+      </div>
+
+      <div class="card">
+        <h3>🎲 Bayesian Decision Metrics</h3>
+        <div id="bayes-kpis"></div>
+        <div class="prob-bar-container" style="margin-top:20px;">
+          <div class="prob-bar-label">
+            <span>P(Control better)</span>
+            <span>P(Treatment better)</span>
+          </div>
+          <div class="prob-bar-outer">
+            <div class="prob-bar-fill treat" id="bayes-prob-bar" style="width:50%">50%</div>
+          </div>
+        </div>
+        <div id="bayes-alert" style="margin-top:12px;"></div>
+        <p class="citation">Stucchio, C. (2015). Bayesian A/B Testing at VWO. Scott, S.L. (2010). ASMBI.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>📊 Posterior Distributions</h3>
+      <div class="chart-container" style="height:320px;">
+        <canvas id="bayesChart"></canvas>
+      </div>
+      <p class="info">Posterior distributions of p_control and p_treatment. The overlap determines uncertainty. Dotted line = prior mean.</p>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <!-- PAGE: BANDIT SIMULATOR -->
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <div class="page" id="page-bandit">
+    <div class="page-header">
+      <h1>Multi-Armed Bandit Simulator</h1>
+      <p>Thompson Sampling — optimize traffic allocation in real-time.</p>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h3>⚙️ Bandit Configuration</h3>
+        <p style="font-size:13px; color:var(--muted); margin-bottom:16px;">
+          Netflix-style scenario: 3 thumbnail variants with unknown true conversion rates.
+        </p>
+        <div id="arm-config">
+          <div class="control-group">
+            <label>Arm 1 — True Conversion Rate (%)</label>
+            <span class="value-display" id="arm1-val">8%</span>
+            <input type="range" min="1" max="30" value="8" step="0.5" oninput="document.getElementById('arm1-val').textContent=this.value+'%'">
+          </div>
+          <div class="control-group">
+            <label>Arm 2 — True Conversion Rate (%)</label>
+            <span class="value-display" id="arm2-val">12%</span>
+            <input type="range" min="1" max="30" value="12" step="0.5" oninput="document.getElementById('arm2-val').textContent=this.value+'%'">
+          </div>
+          <div class="control-group">
+            <label>Arm 3 — True Conversion Rate (%)</label>
+            <span class="value-display" id="arm3-val">15%</span>
+            <input type="range" min="1" max="30" value="15" step="0.5" oninput="document.getElementById('arm3-val').textContent=this.value+'%'">
+          </div>
+        </div>
+        <div class="control-group">
+          <label>Total Rounds (users)</label>
+          <input type="number" id="bandit-rounds" value="2000" min="100" max="20000" step="100">
+        </div>
+        <div style="display:flex; gap:10px; margin-top:16px;">
+          <button class="btn btn-primary" onclick="runBandit()">▶ Run Simulation</button>
+          <button class="btn btn-outline" onclick="resetBandit()">↺ Reset</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>📊 Live Allocation</h3>
+        <div id="bandit-kpis" class="grid-3" style="margin-bottom:16px;"></div>
+        <div class="chart-container" style="height:200px;">
+          <canvas id="banditPieChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h3>📈 Traffic Allocation Over Time</h3>
+        <div class="chart-container" style="height:260px;">
+          <canvas id="banditAllocChart"></canvas>
+        </div>
+      </div>
+      <div class="card">
+        <h3>📉 Cumulative Regret: Thompson vs. A/B Test</h3>
+        <div class="chart-container" style="height:260px;">
+          <canvas id="banditRegretChart"></canvas>
+        </div>
+        <p class="citation">Chapelle & Li (2011). An Empirical Evaluation of Thompson Sampling. NeurIPS.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <!-- PAGE: CUPED -->
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <div class="page" id="page-cuped">
+    <div class="page-header">
+      <h1>CUPED Variance Reduction</h1>
+      <p>Controlled-experiment Using Pre-Experiment Data — Microsoft Research (Deng et al., 2013)</p>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Pre-Post Correlation (ρ)</div>
+        <div class="kpi-value" id="cuped-rho-display">0.60</div>
+        <div class="kpi-delta neutral">Typical: 0.5–0.8</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Variance Reduction</div>
+        <div class="kpi-value" id="cuped-var-reduction">36%</div>
+        <div class="kpi-delta pos">= ρ² × 100%</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Sample Size Savings</div>
+        <div class="kpi-value" id="cuped-n-savings">36%</div>
+        <div class="kpi-delta pos">Fewer users needed</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Effective Duration Reduction</div>
+        <div class="kpi-value" id="cuped-duration">2.6 wks</div>
+        <div class="kpi-delta pos">vs. 4 weeks original</div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h3>⚙️ CUPED Parameters</h3>
+        <div class="control-group">
+          <label>Pre-Experiment Correlation (ρ)</label>
+          <span class="value-display" id="cuped-rho-val">0.60</span>
+          <input type="range" id="cuped-rho-slider" min="0" max="0.95" step="0.01" value="0.60"
+            oninput="updateCuped(this.value)">
+        </div>
+        <div class="control-group">
+          <label>Original Sample Size per Group</label>
+          <input type="number" id="cuped-n-orig" value="10000" min="100" oninput="updateCuped()">
+        </div>
+        <div class="result-box" id="cuped-result"></div>
+        <p class="info" style="margin-top:12px;">
+          <strong>Best covariates:</strong> Same metric in 2-4 week pre-experiment period.
+          Microsoft reported 20–50% sensitivity gains. LinkedIn and Netflix use similar techniques.
+        </p>
+        <p class="citation">Deng, A., Xu, Y., Kohavi, R., & Walker, T. (2013). WSDM 2013.</p>
+      </div>
+
+      <div class="card">
+        <h3>📊 Variance Reduction vs. ρ</h3>
+        <div class="chart-container" style="height:300px;">
+          <canvas id="cupedChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <!-- PAGE: CASE STUDIES -->
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <div class="page" id="page-cases">
+    <div class="page-header">
+      <h1>Tech Company Case Studies</h1>
+      <p>How major tech companies run experimentation at scale.</p>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h3>🎬 Netflix: Thumbnail Personalization</h3>
+        <div style="margin-bottom:12px;">
+          <span class="badge purple">Bandit</span>
+          <span class="badge green" style="margin-left:8px;">✓ Shipped</span>
+        </div>
+        <p style="font-size:14px; line-height:1.7; color:var(--muted);">
+          Netflix serves personalized thumbnails per title using a contextual multi-armed bandit.
+          Rather than running a separate A/B test per title (thousands of titles), they continuously
+          optimize thumbnail selection using Thompson Sampling with user context.
+        </p>
+        <hr class="sep">
+        <div class="result-box">
+          <div class="result-row"><span class="label">Method</span><span class="value">Thompson Sampling + CUPED</span></div>
+          <div class="result-row"><span class="label">Metric</span><span class="value">Title engagement rate</span></div>
+          <div class="result-row"><span class="label">Result</span><span class="value" style="color:var(--green);">Up to 20% engagement lift</span></div>
+          <div class="result-row"><span class="label">Key insight</span><span class="value">Optimal artwork varies by user segment</span></div>
+        </div>
+        <p class="citation">Chandrashekar et al., Netflix Tech Blog, 2017.</p>
+      </div>
+
+      <div class="card">
+        <h3>💼 LinkedIn: Feed Algorithm + Network Effects</h3>
+        <div style="margin-bottom:12px;">
+          <span class="badge yellow">Cluster Randomization</span>
+        </div>
+        <p style="font-size:14px; line-height:1.7; color:var(--muted);">
+          LinkedIn's social feed means user-level randomization violates SUTVA — treated users create
+          content that control users see. Ego-cluster randomization assigns all connected users to the
+          same condition, containing network interference.
+        </p>
+        <hr class="sep">
+        <div class="result-box">
+          <div class="result-row"><span class="label">Method</span><span class="value">Ego-cluster randomization</span></div>
+          <div class="result-row"><span class="label">Problem solved</span><span class="value">Network interference bias</span></div>
+          <div class="result-row"><span class="label">Bias found</span><span class="value" style="color:var(--red);">2x overestimate with user-level rand.</span></div>
+          <div class="result-row"><span class="label">SE adjustment</span><span class="value">Cluster-robust standard errors</span></div>
+        </div>
+        <p class="citation">Xu et al. (2015). KDD 2015.</p>
+      </div>
+
+      <div class="card">
+        <h3>🏠 Airbnb: Pricing Transparency</h3>
+        <div style="margin-bottom:12px;">
+          <span class="badge purple">Bayesian</span>
+          <span class="badge yellow" style="margin-left:8px;">Market-level Randomization</span>
+        </div>
+        <p style="font-size:14px; line-height:1.7; color:var(--muted);">
+          Airbnb tests pricing page changes in a two-sided marketplace. Host-side changes affect
+          supply, which affects guest demand — you can't randomize users. Solution: randomize entire
+          geographic markets. Pair with CUPED to recover statistical power.
+        </p>
+        <hr class="sep">
+        <div class="result-box">
+          <div class="result-row"><span class="label">Method</span><span class="value">Market-level randomization + Bayesian</span></div>
+          <div class="result-row"><span class="label">CUPED gain</span><span class="value" style="color:var(--green);">~40% power recovery</span></div>
+          <div class="result-row"><span class="label">Decision criterion</span><span class="value">Expected loss threshold</span></div>
+        </div>
+        <p class="citation">Farias et al. (2022). NeurIPS. Kohavi et al. (2020). Cambridge UP.</p>
+      </div>
+
+      <div class="card">
+        <h3>🚗 Uber: Surge Pricing Communication</h3>
+        <div style="margin-bottom:12px;">
+          <span class="badge green">Sequential Testing</span>
+        </div>
+        <p style="font-size:14px; line-height:1.7; color:var(--muted);">
+          Uber tested showing riders an upfront total price vs. a surge multiplier. High-frequency
+          metric (trip completion) allowed sequential testing — SPRT detected a large negative effect
+          early, stopping the bad variant before it cost too much revenue.
+        </p>
+        <hr class="sep">
+        <div class="result-box">
+          <div class="result-row"><span class="label">Method</span><span class="value">SPRT sequential testing</span></div>
+          <div class="result-row"><span class="label">Finding</span><span class="value" style="color:var(--green);">-15% dropout with total price display</span></div>
+          <div class="result-row"><span class="label">90d holdout</span><span class="value" style="color:var(--green);">Higher long-run retention</span></div>
+          <div class="result-row"><span class="label">Why</span><span class="value">Price transparency builds trust</span></div>
+        </div>
+        <p class="citation">Kahneman & Tversky prospect theory framing. Kohavi et al. (2020).</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>📊 Industry Benchmarks: What Does a Mature Experimentation Program Look Like?</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Company</th>
+            <th>Tests/Year</th>
+            <th>Win Rate</th>
+            <th>Primary Method</th>
+            <th>Variance Reduction</th>
+            <th>Special Challenge</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>🔵 Microsoft (Bing)</td>
+            <td>10,000+</td>
+            <td>~30%</td>
+            <td>Frequentist + CUPED</td>
+            <td>CUPED: 20–51%</td>
+            <td>Query-level heterogeneity</td>
+          </tr>
+          <tr>
+            <td>🟠 Booking.com</td>
+            <td>1,000+</td>
+            <td>23%</td>
+            <td>Frequentist + FDR</td>
+            <td>Stratification</td>
+            <td>Multiple testing at scale</td>
+          </tr>
+          <tr>
+            <td>🔴 Netflix</td>
+            <td>250+/year</td>
+            <td>~35%</td>
+            <td>Bayesian + Bandit</td>
+            <td>CUPED + holdouts</td>
+            <td>Long-run retention proxy</td>
+          </tr>
+          <tr>
+            <td>🔵 LinkedIn</td>
+            <td>500+/year</td>
+            <td>~25%</td>
+            <td>Always Valid Inference</td>
+            <td>CUPED</td>
+            <td>Network interference</td>
+          </tr>
+          <tr>
+            <td>🟡 Airbnb</td>
+            <td>200+/year</td>
+            <td>~40%</td>
+            <td>Bayesian + CUPED</td>
+            <td>Market-level covariate</td>
+            <td>Two-sided marketplace</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="info" style="margin-top:12px;">
+        Industry win rates of 20–40% are healthy — it means teams are testing ambitious ideas.
+        A "win rate" above 60% usually means the bar for shipping is too low.
+      </p>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <!-- PAGE: GLOSSARY -->
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <div class="page" id="page-glossary">
+    <div class="page-header">
+      <h1>Glossary</h1>
+      <p>Key terms and concepts in A/B testing and experimentation.</p>
+    </div>
+
+    <div class="grid-2">
+      <div>
+        <div class="card">
+          <h3>Statistical Terms</h3>
+          <table>
+            <tbody>
+              <tr><td><strong>α (alpha)</strong></td><td>Type I error rate — probability of false positive</td></tr>
+              <tr><td><strong>β (beta)</strong></td><td>Type II error rate — probability of false negative</td></tr>
+              <tr><td><strong>Power (1-β)</strong></td><td>Probability of detecting a real effect</td></tr>
+              <tr><td><strong>p-value</strong></td><td>P(data this extreme | H₀ is true) — NOT P(H₀ is true)</td></tr>
+              <tr><td><strong>MDE</strong></td><td>Minimum Detectable Effect — smallest effect you're powered to detect</td></tr>
+              <tr><td><strong>CI</strong></td><td>Confidence Interval — range of plausible effect sizes</td></tr>
+              <tr><td><strong>Cohen's h</strong></td><td>Effect size for proportion differences (accounts for non-linearity)</td></tr>
+              <tr><td><strong>Cohen's d</strong></td><td>Effect size for mean differences (normalized by pooled SD)</td></tr>
+              <tr><td><strong>FDR</strong></td><td>False Discovery Rate — proportion of false positives among all rejections</td></tr>
+              <tr><td><strong>FWER</strong></td><td>Family-Wise Error Rate — probability of any false positive</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card">
+          <h3>Methods</h3>
+          <table>
+            <tbody>
+              <tr><td><strong>Z-test</strong></td><td>Test for difference in proportions (large n)</td></tr>
+              <tr><td><strong>Welch's t-test</strong></td><td>Test for difference in means (unequal variances OK)</td></tr>
+              <tr><td><strong>CUPED</strong></td><td>Variance reduction via pre-experiment covariates (Deng et al., 2013)</td></tr>
+              <tr><td><strong>SPRT</strong></td><td>Sequential Probability Ratio Test (Wald, 1945)</td></tr>
+              <tr><td><strong>mSPRT</strong></td><td>Mixture SPRT — always valid p-values (Johari et al., 2017)</td></tr>
+              <tr><td><strong>Thompson Sampling</strong></td><td>Bayesian bandit that samples from Beta posteriors</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div>
+        <div class="card">
+          <h3>Design Terms</h3>
+          <table>
+            <tbody>
+              <tr><td><strong>SUTVA</strong></td><td>Stable Unit Treatment Value Assumption — no interference between units</td></tr>
+              <tr><td><strong>Randomization unit</strong></td><td>The entity receiving treatment (user, session, cluster)</td></tr>
+              <tr><td><strong>Guardrail metric</strong></td><td>Metric you monitor to prevent regressions</td></tr>
+              <tr><td><strong>Novelty effect</strong></td><td>Inflated short-run metrics from user curiosity about new features</td></tr>
+              <tr><td><strong>Primacy effect</strong></td><td>Initial resistance to change that disappears as users adapt</td></tr>
+              <tr><td><strong>Peeking problem</strong></td><td>Inflated false positive rate from early stopping</td></tr>
+              <tr><td><strong>A/A test</strong></td><td>Experiment with identical variants to validate infrastructure</td></tr>
+              <tr><td><strong>Holdout group</strong></td><td>Users who don't see a feature, used to measure long-run effects</td></tr>
+              <tr><td><strong>Cluster randomization</strong></td><td>Randomize groups (clusters) to handle network interference</td></tr>
+              <tr><td><strong>Switchback experiment</strong></td><td>Alternate treatment over time periods (for marketplaces)</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card">
+          <h3>Key References</h3>
+          <div style="font-size:13px; line-height:2; color:var(--muted);">
+            <p>📚 <strong>Kohavi et al. (2020)</strong>. Trustworthy Online Controlled Experiments. Cambridge UP.</p>
+            <p>📄 <strong>Deng et al. (2013)</strong>. CUPED. WSDM 2013.</p>
+            <p>📄 <strong>Johari et al. (2017)</strong>. Always Valid Inference. arXiv:1512.04922.</p>
+            <p>📄 <strong>Xu et al. (2015)</strong>. A/B Testing at LinkedIn. KDD 2015.</p>
+            <p>📄 <strong>Chapelle & Li (2011)</strong>. Thompson Sampling. NeurIPS 2011.</p>
+            <p>📄 <strong>Wald (1945)</strong>. Sequential Tests. Ann. Math. Stat.</p>
+            <p>📄 <strong>Benjamini & Hochberg (1995)</strong>. FDR. J. Royal Stat. Soc. B.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+// ═══════════════════════════════════════════════════
+// UTILITIES: Statistical functions in pure JS
+// ═══════════════════════════════════════════════════
+
+function normalCDF(z) {
+  const t = 1 / (1 + 0.2316419 * Math.abs(z));
+  const d = 0.3989422820 * Math.exp(-z * z / 2);
+  const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.7814779 + t * (-1.8212560 + t * 1.3302744))));
+  return z > 0 ? 1 - p : p;
+}
+
+function normalPPF(p) {
+  // Beasley-Springer-Moro approximation
+  const a = [-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02,
+              1.383577518672690e+02, -3.066479806614716e+01, 2.506628277459239e+00];
+  const b = [-5.447609879822406e+01, 1.615858368580409e+02, -1.556989798598866e+02,
+              6.680131188771972e+01, -1.328068155288572e+01];
+  const c = [-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e+00,
+              -2.549732539343734e+00, 4.374664141464968e+00, 2.938163982698783e+00];
+  const d = [7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e+00, 3.754408661907416e+00];
+  const pLow = 0.02425, pHigh = 1 - pLow;
+  let x;
+  if (pLow <= p && p <= pHigh) {
+    const q = p - 0.5, r = q * q;
+    x = q*(((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])/(((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1);
+  } else if (p < pLow) {
+    const q = Math.sqrt(-2*Math.log(p));
+    x = (((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1);
+  } else {
+    const q = Math.sqrt(-2*Math.log(1-p));
+    x = -(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1);
+  }
+  return x;
+}
+
+function sampleSize(pBase, mde, alpha, power) {
+  const zAlpha = normalPPF(1 - alpha/2);
+  const zBeta = normalPPF(power);
+  const pT = pBase + mde;
+  const n = Math.ceil((zAlpha + zBeta)**2 * (pBase*(1-pBase) + pT*(1-pT)) / mde**2);
+  return n;
+}
+
+function zTestProps(nC, xC, nT, xT) {
+  const pC = xC / nC, pT = xT / nT;
+  const pPool = (xC + xT) / (nC + nT);
+  const se = Math.sqrt(pPool * (1-pPool) * (1/nC + 1/nT));
+  const z = (pT - pC) / se;
+  const pVal = 2 * (1 - normalCDF(Math.abs(z)));
+  const se95 = Math.sqrt(pC*(1-pC)/nC + pT*(1-pT)/nT);
+  const z95 = 1.96;
+  return {pC, pT, z, pVal, se, ciLo: (pT-pC)-z95*se95, ciHi: (pT-pC)+z95*se95,
+          ciC: [pC-z95*Math.sqrt(pC*(1-pC)/nC), pC+z95*Math.sqrt(pC*(1-pC)/nC)],
+          ciT: [pT-z95*Math.sqrt(pT*(1-pT)/nT), pT+z95*Math.sqrt(pT*(1-pT)/nT)]};
+}
+
+function cohensH(p1, p2) {
+  return 2*Math.asin(Math.sqrt(p2)) - 2*Math.asin(Math.sqrt(p1));
+}
+
+// Approximate Beta PDF using log-gamma
+function lgamma(x) {
+  const coeffs = [76.18009172947146,-86.50532032941677,24.01409824083091,-1.231739572450155,
+                  0.1208650973866179e-2,-0.5395239384953e-5];
+  let ser = 1.000000000190015, y = x, tmp = x + 5.5;
+  tmp -= (x+0.5)*Math.log(tmp);
+  for (const c of coeffs) ser += c / ++y;
+  return -tmp + Math.log(2.5066282746310005*ser/x);
+}
+
+function betaPDF(x, a, b) {
+  if (x <= 0 || x >= 1) return 0;
+  return Math.exp(lgamma(a+b) - lgamma(a) - lgamma(b) + (a-1)*Math.log(x) + (b-1)*Math.log(1-x));
+}
+
+// Simple Monte Carlo for P(B > A) with Beta samples
+function sampleBeta(a, b, rng) {
+  // Use relationship to gamma distribution
+  const gA = sampleGamma(a, rng), gB = sampleGamma(b, rng);
+  return gA / (gA + gB);
+}
+
+function sampleGamma(a, rng) {
+  if (a < 1) return sampleGamma(1 + a, rng) * Math.pow(rng(), 1/a);
+  const d = a - 1/3, c = 1/Math.sqrt(9*d);
+  while (true) {
+    let x, v;
+    do { x = normalSample(rng); v = 1 + c*x; } while (v <= 0);
+    v = v*v*v;
+    const u = rng();
+    if (u < 1 - 0.0331*(x*x)*(x*x)) return d*v;
+    if (Math.log(u) < 0.5*x*x + d*(1-v+Math.log(v))) return d*v;
+  }
+}
+
+function normalSample(rng) {
+  let u, v, s;
+  do { u = 2*rng()-1; v = 2*rng()-1; s = u*u+v*v; } while (s >= 1);
+  return u * Math.sqrt(-2*Math.log(s)/s);
+}
+
+// Seeded random
+function mulberry32(a) {
+  return function() {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    var t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  }
+}
+
+function probBetterMC(alphaA, betaA, alphaB, betaB, n=20000) {
+  const rng = mulberry32(1234);
+  let count = 0;
+  for (let i = 0; i < n; i++) {
+    if (sampleBeta(alphaB, betaB, rng) > sampleBeta(alphaA, betaA, rng)) count++;
+  }
+  return count / n;
+}
+
+// Thompson Sampling simulation
+function thompsonSimulate(trueRates, nRounds) {
+  const nArms = trueRates.length;
+  const alphas = new Array(nArms).fill(1);
+  const betas = new Array(nArms).fill(1);
+  const pulls = new Array(nArms).fill(0);
+  const allocHistory = Array.from({length: nArms}, () => []);
+  const regretHistory = [];
+  const bestRate = Math.max(...trueRates);
+  const rng = mulberry32(42);
+
+  let cumRegret = 0;
+  let step = Math.max(1, Math.floor(nRounds / 200));
+
+  for (let t = 0; t < nRounds; t++) {
+    const samples = alphas.map((a, i) => sampleBeta(a, betas[i], rng));
+    const chosen = samples.indexOf(Math.max(...samples));
+    const reward = rng() < trueRates[chosen] ? 1 : 0;
+
+    if (reward) alphas[chosen]++;
+    else betas[chosen]++;
+    pulls[chosen]++;
+    cumRegret += bestRate - trueRates[chosen];
+
+    if (t % step === 0 || t === nRounds - 1) {
+      const total = t + 1;
+      allocHistory.forEach((h, i) => h.push(100 * pulls[i] / total));
+      regretHistory.push({x: t+1, y: cumRegret});
+    }
+  }
+
+  // A/B test regret (equal split then commit)
+  const abRegretHistory = [];
+  const n2 = Math.floor(nRounds / 2);
+  const obs = Array.from({length: nArms}, () => ({n:0, x:0}));
+  const rng2 = mulberry32(99);
+  let cumABRegret = 0;
+  let stp = Math.max(1, Math.floor(nRounds / 200));
+
+  for (let t = 0; t < n2; t++) {
+    const arm = t % nArms;
+    const reward = rng2() < trueRates[arm] ? 1 : 0;
+    obs[arm].n++; obs[arm].x += reward;
+    cumABRegret += bestRate - trueRates[arm];
+    if (t % stp === 0) abRegretHistory.push({x: t+1, y: cumABRegret});
+  }
+  const bestArm = obs.reduce((best, o, i) => (o.n > 0 && o.x/o.n > (obs[best].n > 0 ? obs[best].x/obs[best].n : 0)) ? i : best, 0);
+  for (let t = n2; t < nRounds; t++) {
+    cumABRegret += bestRate - trueRates[bestArm];
+    if (t % stp === 0 || t === nRounds-1) abRegretHistory.push({x: t+1, y: cumABRegret});
+  }
+
+  return {alphas, betas, pulls, allocHistory, regretHistory, abRegretHistory,
+          empiricalRates: alphas.map((a,i) => (a-1)/(a+betas[i]-2))};
+}
+
+// ═══════════════════════════════════════════════════
+// NAVIGATION
+// ═══════════════════════════════════════════════════
+
+function showPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  event.currentTarget.classList.add('active');
+}
+
+// ═══════════════════════════════════════════════════
+// SAMPLE SIZE CALCULATOR
+// ═══════════════════════════════════════════════════
+
+let powerChart = null;
+
+function updateCalc() {
+  const pBase = parseFloat(document.querySelector('#page-calculator input[oninput*="base-rate"]').value) / 100;
+  const mdeRel = parseFloat(document.querySelector('#page-calculator input[oninput*="mde-val"]').value) / 100;
+  const alpha = parseFloat(document.querySelector('#page-calculator input[oninput*="alpha-val"]').value);
+  const power = parseFloat(document.querySelector('#page-calculator input[oninput*="power-val"]').value) / 100;
+  const dailyUsers = parseInt(document.getElementById('daily-users').value) || 1000;
+
+  const mdeAbs = pBase * mdeRel;
+  const pTreat = pBase + mdeAbs;
+  const nPerGroup = sampleSize(pBase, mdeAbs, alpha, power);
+  const nTotal = nPerGroup * 2;
+  const days = Math.ceil(nTotal / dailyUsers);
+  const h = cohensH(pBase, pTreat);
+
+  document.getElementById('r-n-per-group').textContent = nPerGroup.toLocaleString();
+  document.getElementById('r-n-total').textContent = nTotal.toLocaleString();
+  document.getElementById('r-duration').textContent = `${days} days (${(days/7).toFixed(1)} weeks)`;
+  document.getElementById('r-p-control').textContent = (pBase * 100).toFixed(2) + '%';
+  document.getElementById('r-p-treatment').textContent = (pTreat * 100).toFixed(2) + '%';
+  document.getElementById('r-mde-abs').textContent = '+' + (mdeAbs * 100).toFixed(2) + 'pp';
+  document.getElementById('r-effect-size').textContent = Math.abs(h).toFixed(3) + (Math.abs(h)<0.2?' (small)':Math.abs(h)<0.5?' (medium)':' (large)');
+
+  const alertEl = document.getElementById('calc-alert');
+  if (days < 7) alertEl.innerHTML = '<div class="alert warning">⚠️ Duration < 1 week. Run for at least 1 full business cycle (7 days minimum).</div>';
+  else if (days > 90) alertEl.innerHTML = '<div class="alert warning">⚠️ Very long experiment. Consider relaxing MDE requirements or using CUPED variance reduction.</div>';
+  else alertEl.innerHTML = '<div class="alert success">✓ Good experimental design. Ensure you pre-register your analysis plan before launch.</div>';
+
+  // Update power curve chart
+  const mdeVals = Array.from({length:50}, (_,i) => (0.005 + i*0.01));
+  const nValues = [1000, 5000, 10000, 50000];
+  const colors = ['#7c6af7','#f7926a','#4ade80','#60a5fa'];
+
+  const datasets = nValues.map((n, idx) => ({
+    label: `n=${n.toLocaleString()}/group`,
+    data: mdeVals.map(mde => {
+      const zA = normalPPF(1-alpha/2), zB = normalPPF(power);
+      const pT = pBase + mde;
+      const se = Math.sqrt(pBase*(1-pBase)/n + pT*(1-pT)/n);
+      const pwr = normalCDF((mde/se) - zA) + normalCDF((-mde/se) - zA);
+      return {x: mde*100, y: Math.min(Math.max(pwr*100,0),100)};
+    }),
+    borderColor: colors[idx], backgroundColor: colors[idx]+'33',
+    tension: 0.4, pointRadius: 0, fill: false, borderWidth: 2
+  }));
+
+  if (powerChart) powerChart.destroy();
+  powerChart = new Chart(document.getElementById('powerCurveChart'), {
+    type: 'line',
+    data: {datasets},
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {legend: {labels: {color:'#94a3b8', font:{size:12}}}},
+      scales: {
+        x: {type:'linear', title:{display:true, text:'MDE (percentage points)', color:'#94a3b8'},
+            ticks:{color:'#94a3b8'}, grid:{color:'#2d3553'}},
+        y: {title:{display:true, text:'Statistical Power (%)', color:'#94a3b8'},
+            ticks:{color:'#94a3b8'}, grid:{color:'#2d3553'},
+            min:0, max:100}
+      },
+      annotation: {annotations: [{type:'line', yMin:80, yMax:80, borderColor:'#fbbf24', borderWidth:2, borderDash:[6,4]}]}
+    }
+  });
+}
+
+// ═══════════════════════════════════════════════════
+// Z-TEST ANALYZER
+// ═══════════════════════════════════════════════════
+
+let ztestBarChart = null, ztestDistChart = null;
+
+function loadExample(type) {
+  const examples = {
+    ecommerce: [5000, 245, 5000, 283],
+    saas: [2500, 1600, 2500, 1800],
+    noeffect: [4000, 200, 4000, 198],
+  };
+  const [nC, xC, nT, xT] = examples[type];
+  document.getElementById('z-n-ctrl').value = nC;
+  document.getElementById('z-x-ctrl').value = xC;
+  document.getElementById('z-n-treat').value = nT;
+  document.getElementById('z-x-treat').value = xT;
+  updateZTest();
+}
+
+function updateZTest() {
+  const nC = parseInt(document.getElementById('z-n-ctrl').value)||1;
+  const xC = parseInt(document.getElementById('z-x-ctrl').value)||0;
+  const nT = parseInt(document.getElementById('z-n-treat').value)||1;
+  const xT = parseInt(document.getElementById('z-x-treat').value)||0;
+  const alpha = parseFloat(document.getElementById('z-alpha').value);
+
+  const r = zTestProps(nC, xC, nT, xT);
+  const sig = r.pVal < alpha;
+  const lift = (r.pT - r.pC) / r.pC;
+  const h = cohensH(r.pC, r.pT);
+
+  document.getElementById('ztest-kpis').innerHTML = `
+    <div class="kpi-card"><div class="kpi-label">Control CVR</div><div class="kpi-value" style="font-size:20px;">${(r.pC*100).toFixed(2)}%</div></div>
+    <div class="kpi-card"><div class="kpi-label">Treatment CVR</div><div class="kpi-value" style="font-size:20px;">${(r.pT*100).toFixed(2)}%</div></div>
+    <div class="kpi-card"><div class="kpi-label">p-value</div><div class="kpi-value" style="font-size:20px;color:${sig?'var(--green)':'var(--red)'};">${r.pVal.toFixed(4)}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Z-statistic</div><div class="kpi-value" style="font-size:20px;">${r.z.toFixed(3)}</div></div>
+  `;
+
+  document.getElementById('ztest-result').innerHTML = `
+    <div class="result-row"><span class="label">Lift (absolute)</span><span class="value" style="color:${lift>0?'var(--green)':'var(--red)'};">${((r.pT-r.pC)*100).toFixed(2)}pp</span></div>
+    <div class="result-row"><span class="label">Lift (relative)</span><span class="value">${(lift*100).toFixed(1)}%</span></div>
+    <div class="result-row"><span class="label">95% CI on lift</span><span class="value">[${(r.ciLo*100).toFixed(2)}pp, ${(r.ciHi*100).toFixed(2)}pp]</span></div>
+    <div class="result-row"><span class="label">Cohen's h</span><span class="value">${Math.abs(h).toFixed(3)}</span></div>
+    <div class="result-row"><span class="label">Decision (α=${alpha})</span><span class="value"><span class="badge ${sig?'green':'red'}">${sig?'✓ Significant':'✗ Not significant'}</span></span></div>
+  `;
+
+  document.getElementById('ztest-alert').innerHTML = sig
+    ? `<div class="alert success">✓ Reject H₀. Treatment conversion rate is statistically significantly different from control at α=${alpha}.</div>`
+    : `<div class="alert warning">✗ Fail to reject H₀. Insufficient evidence of a difference at α=${alpha}. This does NOT mean no effect — check power.</div>`;
+
+  // Bar chart
+  if (ztestBarChart) ztestBarChart.destroy();
+  ztestBarChart = new Chart(document.getElementById('ztestBarChart'), {
+    type: 'bar',
+    data: {
+      labels: ['Control', 'Treatment'],
+      datasets: [{
+        label: 'Conversion Rate (%)',
+        data: [r.pC*100, r.pT*100],
+        backgroundColor: ['rgba(124,106,247,0.6)', 'rgba(247,146,106,0.6)'],
+        borderColor: ['#7c6af7', '#f7926a'],
+        borderWidth: 2,
+        errorBars: {
+          'Control': {plus: (r.ciC[1]-r.pC)*100, minus: (r.pC-r.ciC[0])*100},
+          'Treatment': {plus: (r.ciT[1]-r.pT)*100, minus: (r.pT-r.ciT[0])*100},
+        }
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {legend: {display: false}},
+      scales: {
+        x: {ticks:{color:'#94a3b8'}, grid:{color:'#2d3553'}},
+        y: {ticks:{color:'#94a3b8', callback:v=>v+'%'}, grid:{color:'#2d3553'}, title:{display:true,text:'Conversion Rate (%)',color:'#94a3b8'}}
+      }
+    }
+  });
+
+  // Z-distribution chart
+  const zVals = Array.from({length:200}, (_,i)=>-4+i*0.04);
+  const zCrit = normalPPF(1-alpha/2);
+
+  if (ztestDistChart) ztestDistChart.destroy();
+  ztestDistChart = new Chart(document.getElementById('ztestDistChart'), {
+    type: 'line',
+    data: {
+      labels: zVals.map(v=>v.toFixed(2)),
+      datasets: [
+        {label:'Null distribution N(0,1)', data: zVals.map(v=>({x:v, y:Math.exp(-v*v/2)/Math.sqrt(2*Math.PI)})),
+          borderColor:'#7c6af7', backgroundColor:'rgba(124,106,247,0.1)', fill:true, tension:0.4, pointRadius:0, borderWidth:2},
+        {label:'Rejection zone', data: zVals.map(v => Math.abs(v) >= zCrit ? {x:v, y:Math.exp(-v*v/2)/Math.sqrt(2*Math.PI)} : {x:v, y:null}),
+          borderColor:'#f87171', backgroundColor:'rgba(248,113,113,0.3)', fill:true, tension:0.4, pointRadius:0, borderWidth:0},
+        {label:`Observed Z=${r.z.toFixed(2)}`, data:[{x:r.z,y:0},{x:r.z,y:0.45}],
+          borderColor:sig?'#4ade80':'#fbbf24', borderWidth:3, pointRadius:0, showLine:true, fill:false}
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {legend:{labels:{color:'#94a3b8',font:{size:11}}}},
+      scales: {
+        x: {type:'linear', min:-4, max:4, ticks:{color:'#94a3b8'}, grid:{color:'#2d3553'}, title:{display:true,text:'Z',color:'#94a3b8'}},
+        y: {ticks:{color:'#94a3b8'}, grid:{color:'#2d3553'}}
+      }
+    }
+  });
+}
+
+// ═══════════════════════════════════════════════════
+// BAYESIAN TEST
+// ═══════════════════════════════════════════════════
+
+let bayesChart = null;
+
+function updateBayes() {
+  const nC = parseInt(document.getElementById('b-n-ctrl').value)||1;
+  const xC = parseInt(document.getElementById('b-x-ctrl').value)||0;
+  const nT = parseInt(document.getElementById('b-n-treat').value)||1;
+  const xT = parseInt(document.getElementById('b-x-treat').value)||0;
+  const prA = parseFloat(document.getElementById('b-prior-a').value)||1;
+  const prB = parseFloat(document.getElementById('b-prior-b').value)||1;
+
+  const alphaC = prA + xC, betaC = prB + (nC - xC);
+  const alphaT = prA + xT, betaT = prB + (nT - xT);
+
+  const meanC = alphaC / (alphaC + betaC);
+  const meanT = alphaT / (alphaT + betaT);
+
+  const probBetter = probBetterMC(alphaC, betaC, alphaT, betaT, 30000);
+
+  const lift = meanT - meanC;
+  const liftRel = lift / meanC;
+
+  document.getElementById('bayes-kpis').innerHTML = `
+    <div class="kpi-grid" style="grid-template-columns:1fr 1fr;margin-bottom:0;">
+      <div class="kpi-card"><div class="kpi-label">Posterior Mean (Control)</div><div class="kpi-value" style="font-size:20px;">${(meanC*100).toFixed(2)}%</div></div>
+      <div class="kpi-card"><div class="kpi-label">Posterior Mean (Treatment)</div><div class="kpi-value" style="font-size:20px;">${(meanT*100).toFixed(2)}%</div></div>
+      <div class="kpi-card"><div class="kpi-label">P(Treatment > Control)</div><div class="kpi-value" style="font-size:20px;color:${probBetter>0.95?'var(--green)':probBetter>0.80?'var(--yellow)':'var(--red)'};">${(probBetter*100).toFixed(1)}%</div></div>
+      <div class="kpi-card"><div class="kpi-label">Expected Lift</div><div class="kpi-value" style="font-size:20px;color:${lift>0?'var(--green)':'var(--red)'};">${(lift*100).toFixed(2)}pp</div><div class="kpi-delta neutral">${(liftRel*100).toFixed(1)}% relative</div></div>
+    </div>
+  `;
+
+  const barWidth = Math.round(probBetter * 100);
+  document.getElementById('bayes-prob-bar').style.width = barWidth + '%';
+  document.getElementById('bayes-prob-bar').textContent = barWidth + '%';
+
+  const decision = probBetter > 0.95 ? 'SHIP TREATMENT' : probBetter > 0.80 ? 'CONTINUE EXPERIMENT' : 'KEEP CONTROL';
+  const decColor = probBetter > 0.95 ? 'success' : probBetter > 0.80 ? 'warning' : 'info';
+  document.getElementById('bayes-alert').innerHTML =
+    `<div class="alert ${decColor}">📌 Recommendation: <strong>${decision}</strong> (P(B>A) = ${(probBetter*100).toFixed(1)}%)</div>`;
+
+  // Posterior chart
+  const xVals = Array.from({length:300}, (_,i) => 0.001 + i * 0.001);
+  const lo = Math.min(meanC, meanT) * 0.5;
+  const hi = Math.max(meanC, meanT) * 1.5;
+  const xFiltered = xVals.filter(v => v >= lo && v <= hi);
+
+  if (bayesChart) bayesChart.destroy();
+  bayesChart = new Chart(document.getElementById('bayesChart'), {
+    type: 'line',
+    data: {
+      labels: xFiltered.map(v=>v.toFixed(3)),
+      datasets: [
+        {label:'Posterior: Control', data: xFiltered.map(v=>betaPDF(v,alphaC,betaC)),
+          borderColor:'#7c6af7', backgroundColor:'rgba(124,106,247,0.2)', fill:true, tension:0.4, pointRadius:0, borderWidth:2},
+        {label:'Posterior: Treatment', data: xFiltered.map(v=>betaPDF(v,alphaT,betaT)),
+          borderColor:'#f7926a', backgroundColor:'rgba(247,146,106,0.2)', fill:true, tension:0.4, pointRadius:0, borderWidth:2}
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {legend:{labels:{color:'#94a3b8'}}},
+      scales: {
+        x: {type:'linear', title:{display:true,text:'Conversion Rate (p)',color:'#94a3b8'},
+            ticks:{color:'#94a3b8',callback:v=>(v*100).toFixed(1)+'%'}, grid:{color:'#2d3553'}},
+        y: {ticks:{color:'#94a3b8'}, grid:{color:'#2d3553'}, title:{display:true,text:'Posterior Density',color:'#94a3b8'}}
+      }
+    }
+  });
+}
+
+// ═══════════════════════════════════════════════════
+// BANDIT SIMULATOR
+// ═══════════════════════════════════════════════════
+
+let banditPieChart=null, banditAllocChart=null, banditRegretChart=null;
+
+function runBandit() {
+  const sliders = document.querySelectorAll('#arm-config input[type="range"]');
+  const trueRates = Array.from(sliders).map(s=>parseFloat(s.value)/100);
+  const nRounds = parseInt(document.getElementById('bandit-rounds').value)||2000;
+  const armNames = ['Arm 1 (Original)', 'Arm 2 (Variant A)', 'Arm 3 (Variant B)'];
+  const colors = ['#7c6af7','#f7926a','#4ade80'];
+
+  const result = thompsonSimulate(trueRates, nRounds);
+  const total = result.pulls.reduce((a,b)=>a+b,0);
+
+  document.getElementById('bandit-kpis').innerHTML = result.pulls.map((n,i) => `
+    <div class="kpi-card" style="padding:14px;">
+      <div class="kpi-label" style="color:${colors[i]};">Arm ${i+1}</div>
+      <div style="font-size:18px;font-weight:700;margin:6px 0;">${(100*n/total).toFixed(1)}%</div>
+      <div style="font-size:12px;color:var(--muted);">${n.toLocaleString()} pulls</div>
+      <div style="font-size:12px;color:${colors[i]};">Posterior: ${(result.alphas[i]/(result.alphas[i]+result.betas[i])*100).toFixed(1)}%</div>
+      <div style="font-size:11px;color:var(--muted);">True: ${(trueRates[i]*100).toFixed(0)}%</div>
+    </div>
+  `).join('');
+
+  if (banditPieChart) banditPieChart.destroy();
+  banditPieChart = new Chart(document.getElementById('banditPieChart'), {
+    type: 'doughnut',
+    data: {labels: armNames, datasets:[{data: result.pulls, backgroundColor: colors.map(c=>c+'cc'), borderColor: colors, borderWidth:2}]},
+    options: {responsive:true, maintainAspectRatio:false, plugins:{legend:{labels:{color:'#94a3b8',font:{size:11}}}}}
+  });
+
+  const nPoints = result.allocHistory[0].length;
+  const xLabels = Array.from({length:nPoints},(_,i)=>Math.round(i*nRounds/nPoints));
+
+  if (banditAllocChart) banditAllocChart.destroy();
+  banditAllocChart = new Chart(document.getElementById('banditAllocChart'), {
+    type: 'line',
+    data: {
+      labels: xLabels,
+      datasets: result.allocHistory.map((h,i)=>({
+        label: armNames[i], data:h, borderColor:colors[i], backgroundColor:colors[i]+'33',
+        fill:true, tension:0.3, pointRadius:0, borderWidth:2
+      }))
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'#94a3b8',font:{size:11}}}},
+      scales:{
+        x:{title:{display:true,text:'Users',color:'#94a3b8'},ticks:{color:'#94a3b8',maxTicksLimit:8},grid:{color:'#2d3553'}},
+        y:{title:{display:true,text:'Traffic %',color:'#94a3b8'},ticks:{color:'#94a3b8',callback:v=>v+'%'},grid:{color:'#2d3553'},min:0,max:100}
+      }
+    }
+  });
+
+  if (banditRegretChart) banditRegretChart.destroy();
+  banditRegretChart = new Chart(document.getElementById('banditRegretChart'), {
+    type: 'line',
+    data: {
+      datasets: [
+        {label:'A/B Test (equal split → commit)', data: result.abRegretHistory, borderColor:'#f87171', fill:false, tension:0.3, pointRadius:0, borderWidth:2},
+        {label:'Thompson Sampling', data: result.regretHistory, borderColor:'#4ade80', fill:false, tension:0.3, pointRadius:0, borderWidth:2}
+      ]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'#94a3b8',font:{size:11}}}},
+      scales:{
+        x:{type:'linear',title:{display:true,text:'Users',color:'#94a3b8'},ticks:{color:'#94a3b8'},grid:{color:'#2d3553'}},
+        y:{title:{display:true,text:'Cumulative Regret',color:'#94a3b8'},ticks:{color:'#94a3b8'},grid:{color:'#2d3553'}}
+      }
+    }
+  });
+}
+
+function resetBandit() {
+  ['banditPieChart','banditAllocChart','banditRegretChart'].forEach(id=>{
+    const canvas = document.getElementById(id);
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+  });
+  document.getElementById('bandit-kpis').innerHTML = '<p style="color:var(--muted);font-size:13px;grid-column:1/-1;">Run simulation to see results.</p>';
+  if(banditPieChart){banditPieChart.destroy();banditPieChart=null;}
+  if(banditAllocChart){banditAllocChart.destroy();banditAllocChart=null;}
+  if(banditRegretChart){banditRegretChart.destroy();banditRegretChart=null;}
+}
+
+// ═══════════════════════════════════════════════════
+// CUPED CALCULATOR
+// ═══════════════════════════════════════════════════
+
+let cupedChart = null;
+
+function updateCuped(rhoVal) {
+  const rho = rhoVal !== undefined ? parseFloat(rhoVal) : parseFloat(document.getElementById('cuped-rho-slider').value);
+  const nOrig = parseInt(document.getElementById('cuped-n-orig').value)||10000;
+
+  document.getElementById('cuped-rho-val').textContent = rho.toFixed(2);
+  document.getElementById('cuped-rho-display').textContent = rho.toFixed(2);
+
+  const varReduction = rho * rho;
+  const nSaved = Math.round(varReduction * nOrig);
+  const nEffective = nOrig - nSaved;
+  const durationOrig = 4; // weeks
+  const durationEffective = (durationOrig * (1 - varReduction)).toFixed(1);
+
+  document.getElementById('cuped-var-reduction').textContent = (varReduction*100).toFixed(1) + '%';
+  document.getElementById('cuped-n-savings').textContent = (varReduction*100).toFixed(1) + '%';
+  document.getElementById('cuped-duration').textContent = durationEffective + ' wks';
+
+  document.getElementById('cuped-result').innerHTML = `
+    <div class="result-row"><span class="label">Correlation (ρ)</span><span class="value">${rho.toFixed(2)}</span></div>
+    <div class="result-row"><span class="label">θ coefficient (Cov/Var)</span><span class="value">Estimated from data</span></div>
+    <div class="result-row"><span class="label">Variance reduction (ρ²)</span><span class="value">${(varReduction*100).toFixed(1)}%</span></div>
+    <div class="result-row"><span class="label">Original sample size/group</span><span class="value">${nOrig.toLocaleString()}</span></div>
+    <div class="result-row"><span class="label">With CUPED: sample size/group</span><span class="value" style="color:var(--green);">${nEffective.toLocaleString()} (−${nSaved.toLocaleString()})</span></div>
+    <div class="result-row"><span class="label">4-week experiment becomes</span><span class="value" style="color:var(--green);">${durationEffective} weeks</span></div>
+  `;
+
+  // CUPED chart
+  const rhoVals = Array.from({length:100},(_,i)=>i*0.01);
+  if (cupedChart) cupedChart.destroy();
+  cupedChart = new Chart(document.getElementById('cupedChart'), {
+    type: 'line',
+    data: {
+      labels: rhoVals.map(v=>v.toFixed(2)),
+      datasets: [
+        {label:'Sample size savings (%)', data: rhoVals.map(v=>v*v*100),
+          borderColor:'#4ade80', backgroundColor:'rgba(74,222,128,0.1)', fill:true, tension:0.4, pointRadius:0, borderWidth:2},
+        {label:'Variance remaining (%)', data: rhoVals.map(v=>(1-v*v)*100),
+          borderColor:'#f87171', backgroundColor:'rgba(248,113,113,0.1)', fill:false, tension:0.4, pointRadius:0, borderWidth:2}
+      ]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'#94a3b8'}}},
+      scales:{
+        x:{type:'linear',title:{display:true,text:'Pre-Post Correlation (ρ)',color:'#94a3b8'},ticks:{color:'#94a3b8'},grid:{color:'#2d3553'}},
+        y:{title:{display:true,text:'%',color:'#94a3b8'},ticks:{color:'#94a3b8',callback:v=>v+'%'},grid:{color:'#2d3553'},min:0,max:100}
+      },
+      annotation: {annotations: [{type:'line', xMin:rho, xMax:rho, borderColor:'#fbbf24', borderWidth:2, borderDash:[4,4], label:{display:true,content:`ρ=${rho.toFixed(2)}`,color:'#fbbf24'}}]}
+    }
+  });
+}
+
+// ═══════════════════════════════════════════════════
+// INITIALIZE
+// ═══════════════════════════════════════════════════
+
+window.addEventListener('load', () => {
+  updateCalc();
+  updateZTest();
+  updateBayes();
+  updateCuped(0.60);
+  resetBandit();
+  // Show initial bandit placeholder
+  document.getElementById('bandit-kpis').innerHTML =
+    '<p style="color:var(--muted);font-size:13px;grid-column:1/-1;">Configure rates and click ▶ Run to simulate.</p>';
+});
+</script>
+</body>
+</html>
